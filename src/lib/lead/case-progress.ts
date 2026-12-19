@@ -1,19 +1,17 @@
+import type { CaseStep } from "@/server/leads";
 import type { LeadSummary } from "@/services/lead";
 
 import {
   LEAD_CLOSED_STATUS_CD,
-  LEAD_STAGES,
   LEAD_TREATMENT_STATUS_GROUP,
 } from "@/config/lead";
 
 export const isClosed = (lead: LeadSummary) =>
   lead.statusCd === LEAD_CLOSED_STATUS_CD;
 
-/** 1-based step of an active case in LEAD_STAGES. */
-export function stageOf(lead: LeadSummary): number {
-  const index = LEAD_STAGES.findIndex((stage) =>
-    (stage.groups as readonly string[]).includes(lead.statusGrp),
-  );
+/** 1-based position of the case's step in `steps` (MT_Stepper order); the first step when it has none. */
+export function stageOf(lead: LeadSummary, steps: readonly CaseStep[]): number {
+  const index = steps.findIndex((step) => step.code === lead.stepperCd);
   return index === -1 ? 1 : index + 1;
 }
 

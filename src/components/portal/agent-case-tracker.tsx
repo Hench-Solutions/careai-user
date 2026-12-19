@@ -1,4 +1,3 @@
-import { LEAD_STAGES } from "@/config/lead";
 import { cn } from "@/lib/utils";
 
 const portalCaseTracker = {
@@ -20,8 +19,9 @@ const portalCaseTracker = {
 } as const;
 
 type AgentCaseTrackerProps = {
-  /** 1-based step in LEAD_STAGES. */
+  /** 1-based step in `steps`. */
   currentStage: number;
+  steps: readonly string[];
 };
 
 function CheckIcon() {
@@ -41,8 +41,11 @@ function stepState(
   return "pending";
 }
 
-export function AgentCaseTracker({ currentStage }: AgentCaseTrackerProps) {
-  const labels = LEAD_STAGES.map((stage) => stage.label);
+export function AgentCaseTracker({
+  currentStage,
+  steps,
+}: AgentCaseTrackerProps) {
+  const labels = steps;
 
   return (
     <>

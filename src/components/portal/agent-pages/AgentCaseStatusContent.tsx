@@ -9,7 +9,6 @@ import { AgentCaseTracker } from "@/components/portal/agent-case-tracker";
 import { portalButtonClass } from "@/components/ui/button";
 import { portalFilterChipClass } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LEAD_STAGES } from "@/config/lead";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 
@@ -20,17 +19,14 @@ export type CaseStatusCard = {
   name: string;
   meta: string;
   statusNm: string;
-  /** 1-based step in LEAD_STAGES. */
+  /** 1-based step in the case steps (MT_Stepper order). */
   stage: number;
   caseManager: string;
   updatedLabel: string;
   editHref: string | null;
 };
 
-const FILTERS = [
-  "All Cases",
-  ...LEAD_STAGES.map((stage) => stage.label),
-] as const;
+const ALL_CASES = "All Cases";
 
 function badgeClass(stage: number) {
   return cn(
@@ -40,26 +36,33 @@ function badgeClass(stage: number) {
   );
 }
 
-function matches(card: CaseStatusCard, filter: string) {
-  if (filter === "All Cases") return true;
-  return LEAD_STAGES[card.stage - 1]?.label === filter;
+function matches(
+  card: CaseStatusCard,
+  filter: string,
+  steps: readonly string[],
+) {
+  if (filter === ALL_CASES) return true;
+  return steps[card.stage - 1] === filter;
 }
 
 export function AgentCaseStatusContent({
   cases,
+  steps,
 }: {
   cases: readonly CaseStatusCard[];
+  steps: readonly string[];
 }) {
-  const [filter, setFilter] = useState<string>(FILTERS[0]);
+  const filters = [ALL_CASES, ...steps];
+  const [filter, setFilter] = useState<string>(ALL_CASES);
   const cards = useMemo(
-    () => cases.filter((card) => matches(card, filter)),
-    [cases, filter],
+    () => cases.filter((card) => matches(card, filter, steps)),
+    [cases, filter, steps],
   );
 
   return (
     <>
       <div className="mb-[22px] flex flex-wrap gap-2">
-        {FILTERS.map((label) => (
+        {filters.map((label) => (
           <button
             key={label}
             type="button"
@@ -97,7 +100,7 @@ export function AgentCaseStatusContent({
                 <button
                   type="button"
                   className={portalButtonClass("ghost")}
-                  onClick={() => setFilter(FILTERS[0])}
+                  onClick={() => setFilter(ALL_CASES)}
                 >
                   Show all cases
                 </button>
@@ -126,7 +129,7 @@ export function AgentCaseStatusContent({
                 <span className={badgeClass(card.stage)}>{card.statusNm}</span>
               </div>
               <div className="relative flex items-start px-1.5">
-                <AgentCaseTracker currentStage={card.stage} />
+                <AgentCaseTracker currentStage={card.stage} steps={steps} />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[13px] text-care-sub [&_b]:text-care-ink">
                 <span>

@@ -17,6 +17,9 @@ export const API_ENDPOINTS = {
     portalLead: (claimNo: string) =>
       `/PortalLead/${encodeURIComponent(claimNo)}`,
   },
+  agentReferral: {
+    portalReceipts: "/PortalAgentReferral/receipts",
+  },
   master: {
     items: "/Master/items",
     codeSearch: "/Master/code-search",

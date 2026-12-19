@@ -4,7 +4,7 @@ import { AgentCaseStatusContent } from "@/components/portal/agent-pages/AgentCas
 import { LEAD_EDITABLE_STATUS_GROUP, LEAD_SEARCH_BY } from "@/config/lead";
 import { isClosed, stageOf, updatedLabel } from "@/lib/lead/case-progress";
 import { caseEditHref } from "@/lib/lead/links";
-import { fetchAgentLeads } from "@/server/leads";
+import { fetchAgentLeads, fetchCaseSteps } from "@/server/leads";
 
 const initialsOf = (name: string) =>
   name
@@ -16,7 +16,10 @@ const initialsOf = (name: string) =>
 
 /** The signed-in agent's open cases (a closed case is simply not listed), read from the API on every request. */
 export async function CaseStatusData() {
-  const leads = await fetchAgentLeads(LEAD_SEARCH_BY[0].value, "");
+  const [leads, steps] = await Promise.all([
+    fetchAgentLeads(LEAD_SEARCH_BY[0].value, ""),
+    fetchCaseSteps(),
+  ]);
   const now = new Date();
   const cards: CaseStatusCard[] = leads
     .filter((lead) => !isClosed(lead))
@@ -28,7 +31,7 @@ export async function CaseStatusData() {
         .filter(Boolean)
         .join("  ·  "),
       statusNm: lead.statusNm,
-      stage: stageOf(lead),
+      stage: stageOf(lead, steps),
       caseManager: lead.caseManager,
       updatedLabel: updatedLabel(lead.lstUpdtAt, now),
       editHref:
@@ -36,5 +39,10 @@ export async function CaseStatusData() {
           caseEditHref(lead.claimNo)
         : null,
     }));
-  return <AgentCaseStatusContent cases={cards} />;
+  return (
+    <AgentCaseStatusContent
+      cases={cards}
+      steps={steps.map((step) => step.label)}
+    />
+  );
 }

@@ -106,15 +106,6 @@ export const LEAD_EDITABLE_STATUS_GROUP = "301";
 /** Status code (MT_CaseStatus.Status_Cd) from which a case counts as closed: "Claim Submitted". */
 export const LEAD_CLOSED_STATUS_CD = 329;
 
-/** The steps a case goes through, in order; `groups` are the MT_CaseStatus.Status_Grp values inside each step. */
-export const LEAD_STAGES = [
-  { label: "Registration", groups: ["301"] },
-  { label: "Estimate", groups: ["304"] },
-  { label: "Travel & Appointment", groups: ["318"] },
-  { label: "Treatment", groups: ["322"] },
-  { label: "Discharge & Claim", groups: ["324", "330"] },
-] as const;
-
 /** Statuses in which our team is waiting for more information from the agent. */
 export const LEAD_INFO_REQUEST_STATUS_CDS = [302, 305, 310] as const;
 

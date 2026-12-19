@@ -28,6 +28,8 @@ export type LeadSummary = {
   statusCd: number;
   statusNm: string;
   statusGrp: string;
+  /** MT_Stepper.Stepper_Cd of the case status. */
+  stepperCd: number;
   crtdDt: string;
   providerNm: string;
   /** ISO timestamps (yyyy-MM-ddTHH:mm:ss, server time). */

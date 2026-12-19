@@ -49,3 +49,32 @@ export async function fetchAgentLeads(
 export function fetchAgentLead(claimNo: string): Promise<LeadDetail | null> {
   return getFromApi<LeadDetail>(API_ENDPOINTS.lead.portalLead(claimNo));
 }
+
+export type AgentReferralLine = {
+  invoiceNo: string;
+  date: string;
+  claimNo: string;
+  memberName: string;
+  hospital: string;
+  treatmentType: string;
+  commissionUsd: number | null;
+  status: "AWAITING" | "PROCESSING" | "PAID";
+};
+
+/** The signed-in agent's own commission receipts, one row per case. */
+export async function fetchAgentReferralLines(): Promise<AgentReferralLine[]> {
+  const rows = await getFromApi<AgentReferralLine[]>(
+    API_ENDPOINTS.agentReferral.portalReceipts,
+  );
+  return rows ?? [];
+}
+
+export type CaseStep = { code: number; label: string };
+
+/** The case steps, in order, from MT_Stepper (`PortalMaster/dropdown?mode=ddlstepper`). */
+export async function fetchCaseSteps(): Promise<CaseStep[]> {
+  const rows = await getFromApi<{ value: string; text: string }[]>(
+    `${API_ENDPOINTS.master.portalDropdown}?mode=ddlstepper`,
+  );
+  return (rows ?? []).map((r) => ({ code: Number(r.value), label: r.text }));
+}
