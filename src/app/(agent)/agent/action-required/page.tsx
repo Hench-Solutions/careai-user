@@ -19,7 +19,7 @@ export default function AgentActionRequiredPage() {
       <PortalContent>
         <PageHeader
           title="Action Required"
-          subtitle="Items across your cases that are waiting on you: more information or missing documents."
+          subtitle="Requests from our team on your cases."
         />
         <Suspense fallback={<CardListSkeleton />}>
           <ActionRequiredData />

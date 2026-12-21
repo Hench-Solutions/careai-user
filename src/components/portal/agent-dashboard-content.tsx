@@ -15,7 +15,7 @@ import { portalAgentEyebrow, portalH1 } from "@/components/ui/typography";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 
-import { AgentActionIcon } from "./agent-action-icon";
+import { AgentActionIcon, priorityStyles } from "./agent-action-icon";
 
 const portalAgentDashboard = {
   statCard: (tone: "blue" | "purple" | "green") =>
@@ -27,20 +27,6 @@ const portalAgentDashboard = {
       tone === "blue" && "bg-[linear-gradient(135deg,#2b8fe0,#1f6fc4)]",
       tone === "purple" && "bg-[linear-gradient(135deg,#8b5cf6,#6b2fd9)]",
       tone === "green" && "bg-[linear-gradient(135deg,#22b573,#0f9d58)]",
-    ),
-  remIcon: (tone: "amber" | "purple" | "green") =>
-    cn(
-      "flex size-[38px] shrink-0 items-center justify-center rounded-[10px] [&_svg]:size-[17px]",
-      tone === "amber" && "bg-[#fef3e0] text-[#b8720a]",
-      tone === "purple" && "bg-[#f1e9fe] text-care-purple",
-      tone === "green" && "bg-[#e4f8ee] text-care-green",
-    ),
-  remTime: (priority: "High" | "Medium" | "Low") =>
-    cn(
-      "shrink-0 rounded-[20px] px-2.5 py-[5px] text-[11.5px] font-bold text-white",
-      priority === "High" && "bg-[#f59e0b]",
-      priority === "Medium" && "bg-care-purple",
-      priority === "Low" && "bg-care-green",
     ),
 } as const;
 
@@ -372,30 +358,41 @@ export function AgentDashboardContent({
                   description="Nothing is waiting on you right now."
                 />
 
-            : actions.map((item) => (
-                <Link
-                  key={item.id}
-                  href={item.primary?.href ?? ROUTES.agent.actionRequired}
-                  className="flex w-full items-center gap-3 rounded-xl text-left hover:bg-[#f6f5fb]"
-                >
-                  <div
-                    className={portalAgentDashboard.remIcon(
-                      item.priority === "High" ? "amber" : "purple",
-                    )}
+            : actions.map((item) => {
+                const style = priorityStyles[item.priority];
+                return (
+                  <Link
+                    key={item.id}
+                    href={`${ROUTES.agent.actionRequired}#${item.id}`}
+                    className="flex w-full items-center gap-3 rounded-xl text-left hover:bg-[#f6f5fb]"
                   >
-                    <AgentActionIcon kind={item.kind} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-bold">{item.title}</div>
-                    <div className="mt-px text-xs text-care-sub">
-                      {item.subtitle}
+                    <div
+                      className={cn(
+                        "flex size-10 shrink-0 items-center justify-center rounded-xl [&_svg]:size-[19px]",
+                        style.icon,
+                      )}
+                    >
+                      <AgentActionIcon />
                     </div>
-                  </div>
-                  <div className={portalAgentDashboard.remTime(item.priority)}>
-                    {item.priority}
-                  </div>
-                </Link>
-              ))
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] font-bold">
+                        {item.title}
+                      </div>
+                      <div className="mt-px text-xs text-care-sub">
+                        {item.subtitle}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-[20px] px-[11px] py-1 text-[11px] font-extrabold tracking-[0.03em] text-white uppercase",
+                        style.badge,
+                      )}
+                    >
+                      {item.priority}
+                    </span>
+                  </Link>
+                );
+              })
             }
           </div>
         </Panel>

@@ -106,12 +106,6 @@ export const LEAD_EDITABLE_STATUS_GROUP = "301";
 /** Status code (MT_CaseStatus.Status_Cd) from which a case counts as closed: "Claim Submitted". */
 export const LEAD_CLOSED_STATUS_CD = 329;
 
-/** Statuses in which our team is waiting for more information from the agent. */
-export const LEAD_INFO_REQUEST_STATUS_CDS = [302, 305, 310] as const;
-
-/** Group of statuses where the patient is receiving treatment (shown as "in treatment" on the dashboard). */
-export const LEAD_TREATMENT_STATUS_GROUP = "322";
-
 /** What the registrations list can be searched by; `value` is the API's `searchBy`. */
 export const LEAD_SEARCH_BY = [
   { value: "Name", label: "Member Name" },

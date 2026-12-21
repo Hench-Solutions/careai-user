@@ -9,6 +9,7 @@ export const ROUTES = {
     referralInvoice: "/agent/referral-invoice",
     caseStatus: "/agent/case-status",
     actionRequired: "/agent/action-required",
+    profile: "/agent/profile",
   },
   patient: {
     base: "/patient",

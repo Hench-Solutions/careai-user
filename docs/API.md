@@ -1,245 +1,312 @@
-# Portal API reference
+# CareAI portal API (web and mobile app)
 
-CareAi .NET API used by the agent portal. Full schemas: Swagger at the API root (`/`).
+The web portal and the mobile app use the same APIs. These are for **agents**. Patients can only sign up, sign in and read their own basic details.
 
-- **Base URL:** host only (no `/v1` prefix on these routes).
-- **Auth:** `Authorization: Bearer <token>` from `POST /Auth/portal-login`. Token lifetime is `AppSettings:JwtExpiryMinutes` (**1440** = 24 hours); login returns `expires_At`. Sign in again on `401`. The CareAi portal web keeps the token in an httpOnly cookie whose `max-age` matches the JWT `exp` claim; other clients send the Bearer header directly.
-- **Envelope:** `{ "responseObj", "errorObj": [{ "errorCode", "errorMessage" }] }`. Samples show `responseObj` only. `errorCode` **1** (no records) maps to HTTP `204`.
+## 1. Basics
 
-## Screens → endpoints
+- **Base URL:** the API address (different for UAT and production). No `/v1` in the path. Swagger, at the API address itself, lists every field.
+- **Login token:** send `Authorization: Bearer <token>` on every call except login and sign up.
+- **`401`:** the token is missing or expired (the body is empty). Send the user to the login screen. Login returns `expires_At`.
+- **Login limit:** 10 attempts per minute.
 
-| Screen                                                     | Calls                                                                                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Sign in                                                    | `POST /Auth/portal-login`                                                                  |
-| Session                                                    | `GET /Auth/portal-me`                                                                      |
-| Patient sign up                                            | `POST /Auth/patient-signup`                                                                |
-| Dashboard, Case Status, Action Required, registration list | `GET /PortalLead/search`                                                                   |
-| Upload / edit case                                         | `GET /PortalLead/{claimNo}`, `POST /PortalLead/upload-document`, `POST /PortalLead/update` |
-| New case                                                   | `POST /PortalLead/register`, then upload                                                   |
-| File download                                              | `GET /PortalLead/document?claimNo=&fileName=`                                              |
-| Form dropdowns                                             | `GET /PortalMaster/dropdown`, `GET /Master/items`, `GET /Master/code-search`               |
+**Most responses are wrapped like this.** Your data is in `responseObj`:
 
-Referral & Invoice and patient-only demo pages: no API.
+```json
+{
+  "errorObj": [{ "errorCode": 0, "errorMessage": "Record found." }],
+  "responseObj": {}
+}
+```
 
-`PortalLead` routes scope data to the signed-in agent: stored leads use `Source` = `SR0001` and `Insurer_Cd` equal to the agent code from the token. Another agent's `claimNo` returns no records; document upload returns `404`.
+- `errorCode` `0` means success. Otherwise show `errorMessage` to the user.
+- `204` (empty body) means nothing was found.
+- **Two exceptions:** `/PortalAgentReferral/receipts` and `/PortalAgentReferral/statuses` return a plain list, with no wrapper.
 
-## Endpoints
+The samples below show only the data.
 
-### `POST /Auth/portal-login`
+## 2. Screens and calls
+
+| Screen                          | Call                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| Login                           | `POST /Auth/portal-login`                                                |
+| Dashboard                       | `GET /PortalDashboard`                                                   |
+| Action Required                 | `GET /PortalLead/actions`                                                |
+| Profile / Edit profile          | `GET /PortalProfile`, `POST /PortalProfile`                              |
+| Referral & Invoice (commission) | `GET /PortalAgentReferral/receipts`, `GET /PortalAgentReferral/statuses` |
+| Case list / case details        | `GET /PortalLead/search`, `GET /PortalLead/{claimNo}`                    |
+| New case / edit case            | `POST /PortalLead/register`, `POST /PortalLead/update`                   |
+| Upload / view a file            | `POST /PortalLead/upload-document`, `GET /PortalLead/document`           |
+
+## 3. Login
+
+`POST /Auth/portal-login`
 
 ```json
 { "User_Type": "AGENT", "Login_Id": "AG001", "Password": "••••••" }
 ```
 
-`User_Type`: `AGENT` or `PATIENT`. For agents, `Login_Id` is `Agent_Cd` or `Email_Id` (trimmed match on `MT_Agent`). For patients, `Login_Id` is `Member_Id`.
+`Login_Id` is the agent code or email. For patients use `"User_Type": "PATIENT"` and their member ID.
 
 ```json
 {
   "user_Type": "AGENT",
   "user_Cd": "AG001",
-  "user_Full_Name": "Asha Kapoor",
-  "email_Id": "asha@example.com",
-  "calling_Cd": "+91",
+  "user_Full_Name": "Agent Vinod",
+  "email_Id": "agent@example.com",
+  "calling_Cd": "",
   "mobile_No": "9876543210",
   "token": "eyJ...",
-  "expires_At": "2026-11-21T10:00:00Z"
+  "expires_At": "2026-12-22T10:00:00Z"
 }
 ```
 
-### `GET /Auth/portal-me`
+`GET /Auth/portal-me` returns the same details without the token.
 
-Same profile fields as login, without `token` or `expires_At`.
+Patient sign up: `POST /Auth/patient-signup` with `Full_Name`, `Email_Id`, `Password` (6 characters or more).
 
-### `POST /Auth/patient-signup`
+## 4. Dashboard
+
+`GET /PortalDashboard` gives the whole screen in one call.
 
 ```json
 {
-  "Full_Name": "Rohan Mehta",
-  "Email_Id": "rohan@example.com",
-  "Password": "min 6 characters"
+  "stats": {
+    "totalCases": 3,
+    "newThisMonth": 2,
+    "activeCases": 2,
+    "inTreatment": 0,
+    "closedCases": 1,
+    "closedThisMonth": 1
+  },
+  "actions": [],
+  "cases": [
+    {
+      "claimNo": "TID262700101",
+      "patientName": "Pradyumna Tripathi",
+      "memberId": "MEM262700065",
+      "statusNm": "Additional Information Required",
+      "canEdit": true
+    }
+  ]
 }
 ```
 
-Response: profile fields; `user_Cd` is the new `Member_Id`.
+`actions` holds the open items, in the same shape as Action Required below.
 
-### `GET /PortalLead/search`
+## 5. Action Required
 
-Query: `searchBy` = `Name` | `Email_Id` | `Member_Id`, `searchVal` (empty = all agent leads).
+`GET /PortalLead/actions?status=Open&page=1&pageSize=20`
+
+- `status`: `Open` (default), `Closed` or `All`.
+- `pageSize`: up to 100.
+- Only requests raised by the CareAI team appear here.
+
+```json
+{
+  "totalCount": 1,
+  "page": 1,
+  "pageSize": 20,
+  "items": [
+    {
+      "itemId": "TID262700101:INFO",
+      "actionType": "INFO",
+      "priority": "High",
+      "title": "More information needed — Pradyumna Tripathi",
+      "description": "Our team needs more information on this case. ...",
+      "patientName": "Pradyumna Tripathi",
+      "claimNo": "TID262700101",
+      "memberId": "MEM262700065",
+      "status": "Open",
+      "caseStatus": "Additional Information Required",
+      "canEditCase": true,
+      "requestedDocuments": [
+        { "queryCd": "QR0001", "name": "Lab reports", "note": "" }
+      ],
+      "uploadUrl": "https://<app>/documents?claimNo=TID262700101&token=...",
+      "raisedDt": null,
+      "resolvedDt": null
+    }
+  ]
+}
+```
+
+**What the screen should do**
+
+| Item                                                  | Show                                                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Open, has `requestedDocuments` and `uploadUrl`        | The document names and notes, and one **Upload documents** button that opens `uploadUrl` in the browser. |
+| Open, has `requestedDocuments`, `uploadUrl` is `null` | "The upload link has expired or was already used. Ask our team to send it again."                        |
+| Open, no `requestedDocuments`, `canEditCase` is true  | **Update registration** (the edit case screen).                                                          |
+| Closed                                                | The text and dates (`raisedDt`, `resolvedDt`). No buttons.                                               |
+
+The upload page is a CareAI web page. The app does not upload these files itself. Reload the list when the user comes back to the app.
+
+## 6. Profile
+
+`GET /PortalProfile` (agents)
+
+```json
+{
+  "fullName": "Agent Vinod",
+  "email": "agent@example.com",
+  "mobileNo": "9876543210",
+  "nationalityCd": "IND",
+  "nationalityNm": "India"
+}
+```
+
+`POST /PortalProfile` saves changes. **Email cannot be changed.**
+
+```json
+{ "fullName": "Agent Vinod", "mobileNo": "9876543210", "nationalityCd": "IND" }
+```
+
+- Always send all three fields. An empty `nationalityCd` clears the nationality.
+- `fullName`: required, up to 150 characters.
+- `mobileNo`: required, 5 to 20 characters (digits, spaces, `-`, and `+` at the start).
+- Nationality list: `GET /PortalMaster/dropdown?mode=ddlNationality`.
+
+## 7. Referral & Invoice (commission)
+
+`GET /PortalAgentReferral/receipts` (plain list). Optional `?status=AWAITING`, `PROCESSING` or `PAID`.
 
 ```json
 [
   {
-    "claimNo": "TID262700107",
-    "memberId": "MEM26270107",
-    "memberName": "Asha Kapoor",
-    "treatmentType": "Cardiology",
-    "providerNm": "NEO Hospital",
-    "caseManager": "CareAI case manager",
-    "statusCd": 301,
-    "statusNm": "Registration",
-    "statusGrp": "301",
-    "crtdAt": "2026-11-16T13:11:51",
-    "lstUpdtAt": "2026-11-18T13:32:14",
-    "documentCds": "303,316"
+    "invoiceNo": "AGR000005",
+    "date": "2026-12-21",
+    "claimNo": "TID262700090",
+    "memberName": "Deepti Ramswaroop Naraniya",
+    "hospital": "Sri Balaji Action Medical Institute",
+    "treatmentType": "TT0001",
+    "commissionUsd": 85.0,
+    "status": "AWAITING",
+    "statusNm": "Agent Invoice Awaiting"
   }
 ]
 ```
 
-Portal UI treats `statusCd` 329 as closed, flags cases needing action when `documentCds` lacks `303` or `316` or `statusCd` is 302, 305, or 310.
+- Show `statusNm` to the user. Use `status` in code, because names can change.
+- `invoiceNo` is empty until a receipt is raised.
+- `commissionUsd` can be `null`; show "—".
 
-### `GET /PortalLead/{claimNo}`
+`GET /PortalAgentReferral/statuses` (plain list) gives the names for tabs and totals:
 
-Search row fields plus full registration codes and names, and `documents[]`. HTTP `204` when the claim is missing or not owned by this agent.
+```json
+[{ "status": "AWAITING", "code": 101, "name": "Agent Invoice Awaiting" }]
+```
 
-### `POST /PortalLead/register`
+## 8. Cases
+
+`GET /PortalLead/search?searchBy=Name&searchVal=`
+
+`searchBy` is `Name`, `Email_Id` or `Member_Id`. An empty `searchVal` returns all the agent's cases.
+
+```json
+[
+  {
+    "claimNo": "TID262700102",
+    "memberId": "MEM262700076",
+    "memberName": "Khushal Agarwal",
+    "treatmentType": "IPD",
+    "providerNm": "",
+    "caseManager": "Case 3 manager",
+    "statusCd": 303,
+    "statusNm": "Information Received",
+    "statusGrp": "301",
+    "stepperCd": 1,
+    "crtdAt": "2026-12-21T16:16:38",
+    "lstUpdtAt": "2026-12-21T16:32:39",
+    "documentCds": "QR0001,QR0003"
+  }
+]
+```
+
+- **Progress steps:** get them from `GET /PortalMaster/dropdown?mode=ddlstepper`. A case is on the step whose `value` equals its `stepperCd`.
+- **Closed case:** `statusCd` is `329`.
+- **Can edit:** only while `statusGrp` is `301`.
+
+`GET /PortalLead/{claimNo}` returns the full case and its `documents`.
+
+## 9. New case and edit case
+
+`POST /PortalLead/register` creates a case. `POST /PortalLead/update` changes one (same fields plus `ClaimNo`, only while `statusGrp` is `301`).
 
 ```json
 {
   "FirstName": "Asha",
+  "MiddleName": "",
   "LastName": "Kapoor",
   "EmailId": "asha@example.com",
   "Dob": "1990-01-15",
   "Gender": "F",
-  "Nationality": "IN",
+  "Nationality": "IND",
   "CallingCd": "+91",
   "MobileNo": "9876543210",
   "LeadType": "Normal",
-  "InsurerCd": "AG001",
-  "PatientLocation": "IN",
-  "DocumentType": "303",
+  "PatientLocation": "IND",
+  "DocumentType": "<from the list>",
   "DocumentNo": "P1234567",
-  "TreatmentType": "TT01",
-  "Department": "D01",
-  "ProviderCd": "PRV01",
-  "BranchCd": "B01",
-  "DoctorCd": "DR01",
-  "Diagnosis": "...",
-  "Treatment": "...",
-  "CaseNote": "...",
+  "TreatmentType": "<from the list>",
+  "Department": "<from the list>",
+  "ProviderCd": "<from the list>",
+  "BranchCd": "<from the list>",
+  "DoctorCd": "<from the list>",
+  "Diagnosis": "",
+  "Treatment": "",
+  "CaseNote": "",
   "IcdCode": "I10",
   "IcdDesc": "Essential hypertension",
   "CptCode": "99213",
   "CptDesc": "Office visit",
-  "PaymentMode": "PM01",
-  "Guarantor": "G01"
+  "PaymentMode": "<from the list>",
+  "Guarantor": "<from the list>"
 }
 ```
 
-**Required:** `FirstName`, `Gender`, `CallingCd`, `PatientLocation`, `DocumentType`, `DocumentNo`, `TreatmentType`, `PaymentMode` (`MiddleName` optional).
+- **Required:** `FirstName`, `Gender`, `CallingCd`, `PatientLocation`, `DocumentType`, `DocumentNo`, `TreatmentType`, `PaymentMode`.
+- **Limits:** name, `EmailId` and `DocumentNo` up to 50 characters; `MobileNo` digits only, up to 10; `Dob` in the past, `yyyy-MM-dd`.
+- The agent code comes from the token. Do not send it.
 
-**Validation:** name, `EmailId`, and `DocumentNo` max 50 characters; `CallingCd` like `+91`; `MobileNo` digits only, max 10; `Dob` a past date (`yyyy-MM-dd`). Code fields use dropdown `value`s from the form lists below.
+Reply: `{ "member_Id": "...", "claim_No": "..." }`
 
-`AgentCd` and `Source` (`SR0001`) come from the token; client values for those fields are ignored. `InsurerCd` is filled from the token when empty; when sent, it must equal the signed-in agent or the API returns `errorCode` **644** (_InsurerCd must match the signed-in agent._).
+## 10. Files
 
-```json
-{ "member_Id": "MEM26270107", "claim_No": "TID262700107" }
-```
+`POST /PortalLead/upload-document` sends **one file per call** (`multipart/form-data`). Use it for the ID and medical reports added with a case, not for requested documents (see section 5).
 
-### `POST /PortalLead/update`
+| Field      | Value                                          |
+| ---------- | ---------------------------------------------- |
+| `claimNo`  | the case number                                |
+| `memberId` | the member ID                                  |
+| `docCd`    | `303` ID document, `316` medical report        |
+| `docNm`    | `ID Document` or `Medical Report`              |
+| `file`     | `.pdf .jpg .jpeg .png .doc .docx`, up to 10 MB |
 
-Same shape as register, with `ClaimNo` set. Allowed only while the lead's `statusGrp` is `301`.
+Reply: `{ "uploaded": ["..."], "errors": [] }`. A rejected file still returns `200`, so **always check `errors`**.
 
-```json
-{
-  "ClaimNo": "TID262700107",
-  "FirstName": "Asha",
-  "LastName": "Kapoor",
-  "EmailId": "asha@example.com",
-  "Dob": "1990-01-15",
-  "Gender": "F",
-  "Nationality": "IN",
-  "CallingCd": "+91",
-  "MobileNo": "9876543210",
-  "LeadType": "Normal",
-  "InsurerCd": "AG001",
-  "PatientLocation": "IN",
-  "DocumentType": "303",
-  "DocumentNo": "P1234567",
-  "TreatmentType": "TT01",
-  "Department": "D01",
-  "ProviderCd": "PRV01",
-  "BranchCd": "B01",
-  "DoctorCd": "DR01",
-  "Diagnosis": "...",
-  "Treatment": "...",
-  "CaseNote": "...",
-  "IcdCode": "I10",
-  "IcdDesc": "Essential hypertension",
-  "CptCode": "99213",
-  "CptDesc": "Office visit",
-  "PaymentMode": "PM01",
-  "Guarantor": "G01"
-}
-```
+`GET /PortalLead/document?claimNo=&fileName=` returns the file itself.
 
-```json
-{ "member_Id": "MEM26270107", "claim_No": "TID262700107" }
-```
+## 11. Dropdown lists
 
-### `POST /PortalLead/upload-document`
+Each returns `[{ "value", "text" }]`. Show `text`, send `value`.
 
-Uploads **one file per call**; call it once for each document. Same `multipart/form-data` fields as staff `POST /Lead/upload-document`. The portal path needs the agent's Bearer token, and the case must belong to that agent (`404` otherwise).
+| Call                                                                   | List                |
+| ---------------------------------------------------------------------- | ------------------- |
+| `GET /PortalMaster/dropdown?mode=ddlNationality`                       | Nationality         |
+| `GET /PortalMaster/dropdown?mode=ddlPatientLocation`                   | Patient location    |
+| `GET /PortalMaster/dropdown?mode=ddlProvider`                          | Hospitals           |
+| `GET /PortalMaster/dropdown?mode=DrpBranch&filterId=<hospital>`        | Branches            |
+| `GET /PortalMaster/dropdown?mode=drpDoctor&filterId=<hospital>`        | Doctors             |
+| `GET /PortalMaster/dropdown?mode=ddlDocumentType&filterId=LEAD_ID`     | ID document types   |
+| `GET /PortalMaster/dropdown?mode=drpGuarantor&filterId=<payment mode>` | Guarantors          |
+| `GET /PortalMaster/dropdown?mode=ddlstepper`                           | Case progress steps |
+| `GET /Master/items?itemType=Gender`                                    | Gender              |
+| `GET /Master/items?itemType=TreatmentType`                             | Treatment types     |
+| `GET /Master/items?itemType=ProviderDepartment&filterId=<treatment>`   | Departments         |
+| `GET /Master/items?itemType=PaymentMode`                               | Payment modes       |
 
-| Field      | Value                                       |
-| ---------- | ------------------------------------------- |
-| `claimNo`  | `claim_No` from register                    |
-| `memberId` | `member_Id` from register                   |
-| `docCd`    | `303` = ID document, `316` = medical report |
-| `docNm`    | `ID Document` or `Medical Report`           |
-| `file`     | one file                                    |
+ICD and CPT search: `GET /Master/code-search?type=ICD&q=hypertension` returns `[{ "cd", "nm" }]`.
 
-All five are required. Allowed types: `.pdf .jpg .jpeg .png .doc .docx`; at most 10 MB; not empty.
+## 12. Not available yet
 
-```bash
-curl -X POST "$API/PortalLead/upload-document" -H "Authorization: Bearer $TOKEN" \
-  -F claimNo=TID262700107 -F memberId=MEM26270107 \
-  -F docCd=316 -F docNm="Medical Report" -F file=@report.pdf
-```
-
-```json
-{ "uploaded": ["261125184623175.pdf"], "errors": [] }
-```
-
-A rejected type or size comes back as `200` with the reason in `errors`, so check `errors` after every call. A missing field gets `400`.
-
-`docCd` is the document category. It is not the `DocumentType` code in the register body (`DT0001` = Passport and so on), which says which ID the patient holds.
-
-### `GET /PortalLead/document?claimNo=&fileName=`
-
-Returns the file (not JSON). `404` if the file is not on that agent's case.
-
-### Form lists
-
-Responses are `{ "value", "text" }[]`; send `value` in register/update.
-
-| Endpoint                                                               | Use               |
-| ---------------------------------------------------------------------- | ----------------- |
-| `GET /PortalMaster/dropdown?mode=ddlNationality`                       | Nationality       |
-| `GET /PortalMaster/dropdown?mode=ddlPatientLocation`                   | Patient location  |
-| `GET /PortalMaster/dropdown?mode=ddlProvider`                          | Hospitals         |
-| `GET /PortalMaster/dropdown?mode=ddlDocumentType&filterId=LEAD_ID`     | ID document types |
-| `GET /PortalMaster/dropdown?mode=DrpBranch&filterId=<hospital>`        | Branches          |
-| `GET /PortalMaster/dropdown?mode=drpDoctor&filterId=<hospital>`        | Doctors           |
-| `GET /PortalMaster/dropdown?mode=drpGuarantor&filterId=<payment mode>` | Guarantors        |
-| `GET /Master/items?itemType=Gender`                                    | Gender            |
-| `GET /Master/items?itemType=TreatmentType`                             | Treatment types   |
-| `GET /Master/items?itemType=ProviderDepartment&filterId=<treatment>`   | Departments       |
-| `GET /Master/items?itemType=PaymentMode`                               | Payment modes     |
-
-`GET /PortalMaster/dropdown` requires the agent token; `GET /Master/items` does not.
-
-### `GET /Master/code-search?type=ICD&q=hypertension`
-
-`type` is `ICD` or `CPT`; `q` up to 50 characters. Returns `[{ "cd", "nm" }]`. Map to `IcdCode` / `IcdDesc` or `CptCode` / `CptDesc` on the case body.
-
-## Case status (`statusGrp`)
-
-| Step                          | `statusGrp` |
-| ----------------------------- | ----------- |
-| Registration (agent may edit) | 301         |
-| Estimate                      | 304         |
-| Travel & Appointment          | 318         |
-| Treatment                     | 322         |
-| Discharge & Claim             | 324, 330    |
-
-`statusCd` **329** (Claim Submitted) is closed: omitted from Case Status, counted on the Dashboard.
+Delete account, send reminder, follow up, due dates and profile photo. Please leave these out of the app for now.

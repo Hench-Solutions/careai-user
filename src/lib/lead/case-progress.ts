@@ -1,10 +1,7 @@
 import type { CaseStep } from "@/server/leads";
 import type { LeadSummary } from "@/services/lead";
 
-import {
-  LEAD_CLOSED_STATUS_CD,
-  LEAD_TREATMENT_STATUS_GROUP,
-} from "@/config/lead";
+import { LEAD_CLOSED_STATUS_CD } from "@/config/lead";
 
 export const isClosed = (lead: LeadSummary) =>
   lead.statusCd === LEAD_CLOSED_STATUS_CD;
@@ -34,46 +31,8 @@ export function updatedLabel(iso: string, now: Date): string {
   });
 }
 
-const inMonth = (iso: string, now: Date) => {
-  const date = new Date(iso);
-  return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth()
-  );
-};
-
 export type AgentCaseStats = {
   total: { value: string; badge: string };
   active: { value: string; badge: string };
   closed: { value: string; badge: string };
 };
-
-/** The three dashboard cards, counted from the agent's own cases. */
-export function summarizeCases(
-  leads: readonly LeadSummary[],
-  now: Date,
-): AgentCaseStats {
-  const closed = leads.filter(isClosed);
-  const active = leads.filter((lead) => !isClosed(lead));
-  const newThisMonth = leads.filter((lead) => inMonth(lead.crtdAt, now)).length;
-  const closedThisMonth = closed.filter((lead) =>
-    inMonth(lead.lstUpdtAt, now),
-  ).length;
-  const inTreatment = active.filter(
-    (lead) => lead.statusGrp === LEAD_TREATMENT_STATUS_GROUP,
-  ).length;
-  return {
-    total: {
-      value: String(leads.length),
-      badge: `↑ ${newThisMonth} new this month`,
-    },
-    active: {
-      value: String(active.length),
-      badge: `${inTreatment} in treatment`,
-    },
-    closed: {
-      value: String(closed.length),
-      badge: `↑ ${closedThisMonth} this month`,
-    },
-  };
-}

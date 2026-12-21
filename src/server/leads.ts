@@ -4,11 +4,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import type { ApiEnvelope } from "@/lib/api/client";
+import type { AgentAction, PortalAction } from "@/lib/lead/actions";
 import type { LeadDetail, LeadSummary } from "@/services/lead";
 
 import { API_ENDPOINTS, BFF_ENDPOINTS } from "@/config/api";
 import { PORTAL_TOKEN_COOKIE } from "@/config/portal-session";
 import { apiBaseUrl } from "@/config/server-env";
+import { toAgentAction } from "@/lib/lead/actions";
 
 /** GET to the API with the visitor's token; a rejected token sends them through the expiry route. */
 async function getFromApi<T>(path: string, auth = true): Promise<T | null> {
@@ -77,4 +79,88 @@ export async function fetchCaseSteps(): Promise<CaseStep[]> {
     `${API_ENDPOINTS.master.portalDropdown}?mode=ddlstepper`,
   );
   return (rows ?? []).map((r) => ({ code: Number(r.value), label: r.text }));
+}
+
+/** The agent's Action Required items, every page of them. Same endpoint and rules as the mobile app. */
+export async function fetchAgentActions(
+  status: "All" | "Open",
+): Promise<AgentAction[]> {
+  const items: PortalAction[] = [];
+  for (let page = 1; ; page++) {
+    const data = await getFromApi<{
+      items: PortalAction[];
+      totalCount: number;
+    }>(
+      `${API_ENDPOINTS.lead.portalActions}?status=${status}&page=${page}&pageSize=100`,
+    );
+    // An API without this endpoint must not look like "nothing to do".
+    if (!data?.items) throw new Error("Action list is not available");
+    items.push(...data.items);
+    if (!data.items.length || items.length >= data.totalCount) break;
+  }
+  return items.map(toAgentAction);
+}
+
+export type AgentStatusNames = Record<AgentReferralLine["status"], string>;
+
+/** Commission status names, as they are in the database (MT_AgentReferralStatus). */
+export async function fetchAgentStatusNames(): Promise<AgentStatusNames> {
+  const rows = await getFromApi<
+    { status: AgentReferralLine["status"]; name: string }[]
+  >(API_ENDPOINTS.agentReferral.portalStatuses);
+  const names = Object.fromEntries((rows ?? []).map((r) => [r.status, r.name]));
+  return names as AgentStatusNames;
+}
+
+export type AgentProfile = {
+  fullName: string;
+  email: string;
+  mobileNo: string;
+  nationalityCd: string;
+  nationalityNm: string;
+};
+
+export type Nationality = { code: string; name: string };
+
+/** The signed-in agent's own profile. */
+export async function fetchAgentProfile(): Promise<AgentProfile> {
+  const profile = await getFromApi<AgentProfile>(API_ENDPOINTS.profile.portal);
+  if (!profile) throw new Error("Profile is not available");
+  return profile;
+}
+
+/** The nationality list registration uses (the Country table). */
+export async function fetchNationalities(): Promise<Nationality[]> {
+  const rows = await getFromApi<{ value: string; text: string }[]>(
+    `${API_ENDPOINTS.master.portalDropdown}?mode=ddlNationality`,
+  );
+  return (rows ?? []).map((r) => ({ code: r.value, name: r.text }));
+}
+
+export type AgentDashboard = {
+  stats: {
+    totalCases: number;
+    newThisMonth: number;
+    activeCases: number;
+    inTreatment: number;
+    closedCases: number;
+    closedThisMonth: number;
+  };
+  actions: AgentAction[];
+  cases: {
+    claimNo: string;
+    patientName: string;
+    memberId: string;
+    statusNm: string;
+    canEdit: boolean;
+  }[];
+};
+
+/** The dashboard, counted by the API: the mobile app reads the same endpoint. */
+export async function fetchAgentDashboard(): Promise<AgentDashboard> {
+  const data = await getFromApi<
+    Omit<AgentDashboard, "actions"> & { actions: PortalAction[] }
+  >(API_ENDPOINTS.dashboard.portal);
+  if (!data?.stats) throw new Error("Dashboard is not available");
+  return { ...data, actions: data.actions.map(toAgentAction) };
 }

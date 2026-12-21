@@ -1,93 +1,74 @@
-import type { LeadSummary } from "@/services/lead";
-
-import {
-  LEAD_DOCUMENT_CODES,
-  LEAD_EDITABLE_STATUS_GROUP,
-  LEAD_INFO_REQUEST_STATUS_CDS,
-} from "@/config/lead";
-import { isClosed } from "@/lib/lead/case-progress";
-import { caseDocumentsHref, caseEditHref } from "@/lib/lead/links";
+import { caseEditHref } from "@/lib/lead/links";
 
 export type ActionPriority = "High" | "Medium";
-export type ActionKind = "info" | "id" | "medical";
 
-/** One thing an agent has to do on a case. */
+/** An Action Required item as the API returns it (`PortalLead/actions`), the same one the mobile app gets. */
+export type RequestedDocument = { queryCd: string; name: string; note: string };
+
+export type PortalAction = {
+  itemId: string;
+  actionType: "INFO";
+  priority: ActionPriority;
+  title: string;
+  description: string;
+  claimNo: string;
+  memberId: string;
+  status: "Open" | "Closed";
+  caseStatus: string;
+  canEditCase: boolean;
+  requestedDocuments?: RequestedDocument[];
+  uploadUrl?: string | null;
+  /** Closed items only; ISO timestamps (server time). `raisedDt` is null when it is not known. */
+  raisedDt: string | null;
+  resolvedDt: string | null;
+};
+
+/** The same item, ready to draw. Which items exist is decided by the API, never here. */
 export type AgentAction = {
   id: string;
-  kind: ActionKind;
   priority: ActionPriority;
+  closed: boolean;
   claimNo: string;
   title: string;
   subtitle: string;
   description: string;
-  /** What the button does; null when there is nothing the agent can do on the portal. */
-  primary: { label: string; href: string } | null;
+  /** Files to upload right on the item. */
+  requested: RequestedDocument[];
+  /** The upload link from the request email; null once used or expired. */
+  uploadUrl: string | null;
+  /** Set when the registration can still be edited for this request. */
+  editHref: string | null;
 };
 
-/** What is waiting on the agent, from the open cases: more information asked for, or a missing document. */
-export function deriveActions(leads: readonly LeadSummary[]): AgentAction[] {
-  const actions: AgentAction[] = [];
-  for (const lead of leads) {
-    if (isClosed(lead)) continue;
-    const base = {
-      claimNo: lead.claimNo,
-      subtitle: `Case ${lead.claimNo} · ${lead.statusNm}`,
-    };
-    const documents = lead.documentCds.split(",");
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
-    if (
-      (LEAD_INFO_REQUEST_STATUS_CDS as readonly number[]).includes(
-        lead.statusCd,
-      )
-    ) {
-      actions.push({
-        ...base,
-        id: `${lead.claimNo}:info`,
-        kind: "info",
-        priority: "High",
-        title: `More information needed — ${lead.memberName}`,
-        description: `Our team needs more information on this case. Current status: ${lead.statusNm}.`,
-        primary:
-          lead.statusGrp === LEAD_EDITABLE_STATUS_GROUP ?
-            {
-              label: "Update registration",
-              href: caseEditHref(lead.claimNo),
-            }
-          : null,
-      });
-    }
-    if (!documents.includes(LEAD_DOCUMENT_CODES.id)) {
-      actions.push({
-        ...base,
-        id: `${lead.claimNo}:id`,
-        kind: "id",
-        priority: "High",
-        title: `Missing ID document — ${lead.memberName}`,
-        description:
-          "No ID document has been uploaded for this case. Upload it so our team can continue.",
-        primary: {
-          label: "Upload document",
-          href: caseDocumentsHref(lead.claimNo),
-        },
-      });
-    }
-    if (!documents.includes(LEAD_DOCUMENT_CODES.medical)) {
-      actions.push({
-        ...base,
-        id: `${lead.claimNo}:medical`,
-        kind: "medical",
-        priority: "Medium",
-        title: `Missing medical reports — ${lead.memberName}`,
-        description:
-          "No medical report has been uploaded for this case. Upload the reports so the hospital can review it.",
-        primary: {
-          label: "Upload reports",
-          href: caseDocumentsHref(lead.claimNo),
-        },
-      });
-    }
-  }
-  return actions.sort(
-    (a, b) => Number(b.priority === "High") - Number(a.priority === "High"),
-  );
+export function toAgentAction(item: PortalAction): AgentAction {
+  const closed = item.status === "Closed";
+  const when =
+    closed ?
+      [
+        item.raisedDt && `Asked ${day(item.raisedDt)}`,
+        item.resolvedDt && `Resolved ${day(item.resolvedDt)}`,
+      ]
+    : [item.caseStatus];
+  return {
+    id: item.itemId,
+    priority: item.priority,
+    closed,
+    claimNo: item.claimNo,
+    editHref:
+      !closed && item.actionType === "INFO" && item.canEditCase ?
+        caseEditHref(item.claimNo)
+      : null,
+    title: item.title,
+    subtitle: [`Case ${item.claimNo}`, ...when].filter(Boolean).join(" · "),
+    description: item.description,
+    requested: item.requestedDocuments ?? [],
+    uploadUrl: item.uploadUrl ?? null,
+  };
 }

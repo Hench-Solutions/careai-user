@@ -35,9 +35,8 @@ export async function clearPortalCookie() {
   (await cookies()).delete(PORTAL_TOKEN_COOKIE);
 }
 
-export async function getCurrentUser(): Promise<SessionUser> {
-  "use cache: private";
-
+/** The signed-in user's own record, straight from the API; a rejected token goes through the expiry route. */
+export async function getPortalProfile(): Promise<PortalProfile> {
   const token = (await cookies()).get(PORTAL_TOKEN_COOKIE)?.value;
   if (!token) redirect(BFF_ENDPOINTS.auth.expired);
 
@@ -51,7 +50,14 @@ export async function getCurrentUser(): Promise<SessionUser> {
   if (!res.ok) throw new Error(`portal-me failed with ${res.status}`);
 
   const body = (await res.json()) as ApiEnvelope<PortalProfile>;
-  const user = body.responseObj ? toSessionUser(body.responseObj) : null;
+  if (!body.responseObj) redirect(BFF_ENDPOINTS.auth.expired);
+  return body.responseObj;
+}
+
+export async function getCurrentUser(): Promise<SessionUser> {
+  "use cache: private";
+
+  const user = toSessionUser(await getPortalProfile());
   if (!user) redirect(BFF_ENDPOINTS.auth.expired);
   return user;
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { FileText } from "lucide-react";
 
-import type { AgentReferralLine } from "@/server/leads";
+import type { AgentReferralLine, AgentStatusNames } from "@/server/leads";
 
 import { ListToolbar } from "@/components/portal/list-layout";
 import { PageHeader } from "@/components/portal/page-header";
@@ -20,13 +20,11 @@ function portalRvTabClass(active: boolean) {
   );
 }
 
-const STATUS = {
-  AWAITING: { label: "Invoice Awaiting", cls: "bg-[#fef3e0] text-[#b8720a]" },
-  PROCESSING: {
-    label: "Payment Under Process",
-    cls: "bg-[#eef0ff] text-care-purple",
-  },
-  PAID: { label: "Paid", cls: "bg-[#e4f8ee] text-care-green" },
+// Only the colour is decided here; the names come from the database.
+const STATUS_CLS = {
+  AWAITING: "bg-[#fef3e0] text-[#b8720a]",
+  PROCESSING: "bg-[#eef0ff] text-care-purple",
+  PAID: "bg-[#e4f8ee] text-care-green",
 } as const;
 
 const TABS = ["All", "AWAITING", "PROCESSING", "PAID"] as const;
@@ -39,8 +37,10 @@ const sum = (rows: AgentReferralLine[]) =>
 
 export function AgentReferralInvoiceContent({
   lines,
+  statusNames,
 }: {
   lines: AgentReferralLine[];
+  statusNames: AgentStatusNames;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
   const rows = useMemo(
@@ -54,17 +54,17 @@ export function AgentReferralInvoiceContent({
       tone: "[&_.n]:text-care-purple",
     },
     {
-      label: "Paid",
+      label: statusNames.PAID,
       n: usd(sum(lines.filter((r) => r.status === "PAID"))),
       tone: "[&_.n]:text-care-green",
     },
     {
-      label: "Payment Under Process",
+      label: statusNames.PROCESSING,
       n: usd(sum(lines.filter((r) => r.status === "PROCESSING"))),
       tone: "[&_.n]:text-care-purple",
     },
     {
-      label: "Invoice Awaiting",
+      label: statusNames.AWAITING,
       n: usd(sum(lines.filter((r) => r.status === "AWAITING"))),
       tone: "[&_.n]:text-care-amber",
     },
@@ -109,7 +109,7 @@ export function AgentReferralInvoiceContent({
               role="tab"
               onClick={() => setTab(t)}
             >
-              {t === "All" ? "All" : STATUS[t].label}
+              {t === "All" ? "All" : statusNames[t]}
             </button>
           ))}
         </div>
@@ -156,10 +156,10 @@ export function AgentReferralInvoiceContent({
                     <span
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-[20px] px-3 py-[5px] text-xs font-bold",
-                        STATUS[r.status].cls,
+                        STATUS_CLS[r.status],
                       )}
                     >
-                      {STATUS[r.status].label}
+                      {statusNames[r.status]}
                     </span>
                   </td>
                 </tr>

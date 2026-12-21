@@ -13,12 +13,20 @@ export const API_ENDPOINTS = {
     portalUploadDocument: "/PortalLead/upload-document",
     portalUpdate: "/PortalLead/update",
     portalSearch: "/PortalLead/search",
+    portalActions: "/PortalLead/actions",
     portalDocument: "/PortalLead/document",
     portalLead: (claimNo: string) =>
       `/PortalLead/${encodeURIComponent(claimNo)}`,
   },
   agentReferral: {
     portalReceipts: "/PortalAgentReferral/receipts",
+    portalStatuses: "/PortalAgentReferral/statuses",
+  },
+  profile: {
+    portal: "/PortalProfile",
+  },
+  dashboard: {
+    portal: "/PortalDashboard",
   },
   master: {
     items: "/Master/items",
@@ -28,6 +36,7 @@ export const API_ENDPOINTS = {
 } as const;
 
 export const BFF_ENDPOINTS = {
+  profile: "/api/profile",
   auth: {
     expired: "/api/auth/expired",
   },
